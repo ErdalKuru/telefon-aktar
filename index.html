@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Telefondan Gönder</title>
+<style>
+:root{--bg:#f4f7fb;--card:#fff;--tx:#0f172a;--mu:#64748b;--ok:#059669;--bl:#0369a1;--er:#b91c1c}
+@media(prefers-color-scheme:dark){:root{--bg:#0b1220;--card:#162033;--tx:#e5edf8;--mu:#94a3b8}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px}
+.k{background:var(--card);border-radius:20px;padding:24px 20px;width:100%;max-width:420px;box-shadow:0 8px 30px #0002;text-align:center}
+h1{font-size:20px;margin:0 0 4px}.mu{color:var(--mu);font-size:14px}
+.d{display:inline-block;padding:6px 14px;border-radius:99px;font-weight:700;font-size:14px;margin:12px 0;background:#e2e8f0;color:#334155}
+.d.ok{background:#d1fae5;color:#065f46}.d.er{background:#fee2e2;color:var(--er)}
+label.b,button.b{display:block;width:100%;margin:10px 0;padding:18px;border:0;border-radius:16px;font-size:18px;font-weight:800;color:#fff;background:var(--bl);cursor:pointer}
+label.b.g{background:#475569}.off{opacity:.4;pointer-events:none}
+input{display:none}#log{margin-top:14px;font-size:14px;text-align:left}#log div{padding:6px 0;border-top:1px solid #8883}
+</style></head><body><div class="k">
+<h1>📱 Bilgisayara fotoğraf gönder</h1><div class="mu">Çektiğiniz fotoğraf doğrudan bilgisayardaki programa gider; hiçbir yerde saklanmaz.</div>
+<div id="d" class="d">Bağlanıyor…</div>
+<label class="b off" id="b1">📷 Fotoğraf çek<input id="i1" type="file" accept="image/*" capture="environment" multiple></label>
+<label class="b g off" id="b2">🖼 Galeriden seç<input id="i2" type="file" accept="image/*" multiple></label>
+<div id="log"></div></div>
+<script>
+const id=(location.hash||'').slice(1).replace(/[^A-Za-z0-9_-]/g,'');
+const dEl=document.getElementById('d'), log=document.getElementById('log');
+const dur=(t,c)=>{ dEl.textContent=t; dEl.className='d '+(c||''); };
+const ekle=(t,c)=>{ const e=document.createElement('div'); e.textContent=t; if(c) e.style.color=c; log.prepend(e); return e; };
+let conn=null, peer=null, sayac=0;
+function ac(v){ document.getElementById('b1').classList.toggle('off',!v); document.getElementById('b2').classList.toggle('off',!v); }
+function yukle(src){ return new Promise((res,rej)=>{ const s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=()=>rej(new Error('yuklenemedi')); document.head.appendChild(s); }); }
+async function baslat(){
+  if(!id){ dur('Geçersiz bağlantı — programdaki QR kodu yeniden okutun','er'); return; }
+  try{ await yukle('https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'); }catch(e){ dur('İnternet bağlantısı yok','er'); return; }
+  peer=new Peer(undefined,{config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'},{urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turns:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}]}}); const zaman=setTimeout(()=>{ if(!conn||!conn.open) dur('Bilgisayarla ağ eşleşmesi kurulamadı. QR penceresi açık mı? Kurum ağı (güvenlik duvarı) engelliyor olabilir.','er'); },25000);
+  peer.on('error',e=>{ dur(e.type==='peer-unavailable'?'Bilgisayara ulaşılamadı. QR penceresi kapanmış olabilir; yeniden okutun.':'Bağlantı hatası: '+e.type,'er'); });
+  peer.on('open',()=>{ dur('Bilgisayarla eşleşiliyor…'); conn=peer.connect(id,{reliable:true,serialization:'binary'});
+    conn.on('open',()=>{ clearTimeout(zaman); dur('Bilgisayara bağlandı ✓','ok'); ac(true); });
+    conn.on('close',()=>{ dur('Bağlantı koptu — QR kodu yeniden okutun','er'); ac(false); });
+    conn.on('error',()=>{ dur('Bağlantı hatası','er'); }); });
+}
+function kucult(file,max,kal){ return new Promise((res,rej)=>{ const u=URL.createObjectURL(file), im=new Image();
+  im.onload=()=>{ let w=im.naturalWidth,h=im.naturalHeight,k=Math.min(1,max/Math.max(w,h)); w=Math.round(w*k); h=Math.round(h*k);
+    const c=document.createElement('canvas'); c.width=w; c.height=h; c.getContext('2d').drawImage(im,0,0,w,h); URL.revokeObjectURL(u);
+    c.toBlob(b=>b?res(b):rej(new Error('küçültülemedi')),'image/jpeg',kal); };
+  im.onerror=()=>{ URL.revokeObjectURL(u); rej(new Error('okunamadı')); }; im.src=u; }); }
+async function gonder(files){
+  for(const f of files){ const e=ekle('Gönderiliyor: '+(++sayac)+'. fotoğraf…');
+    try{ if(!conn||!conn.open) throw new Error('bağlantı yok'); const b=await kucult(f,2400,0.88), buf=await b.arrayBuffer();
+      conn.send({ad:'telefon_'+Date.now()+'_'+sayac+'.jpg',tip:'image/jpeg',veri:buf,son:f===files[files.length-1]}); e.textContent='✓ '+sayac+'. fotoğraf gönderildi ('+Math.round(b.size/1024)+' KB)'; e.style.color='#059669'; }
+    catch(x){ e.textContent='✗ Gönderilemedi: '+x.message; e.style.color='#b91c1c'; } }
+}
+['i1','i2'].forEach(i=>document.getElementById(i).addEventListener('change',function(){ const a=[...this.files]; this.value=''; if(a.length) gonder(a); }));
+baslat();
+</script></body></html>
